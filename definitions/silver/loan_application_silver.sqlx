@@ -1,0 +1,84 @@
+config {
+  type: "incremental",
+  schema: "silver",
+  uniqueKey: ["application_id"]
+}
+
+SELECT
+  ---------------------------------------------------
+  -- Core Identifiers
+  ---------------------------------------------------
+  CAST(application_id AS STRING) AS application_id,
+  CAST(customer_id AS STRING) AS customer_id,
+  CAST(product_id AS STRING) AS product_id,
+
+  ---------------------------------------------------
+  -- Financial Fields
+  ---------------------------------------------------
+  SAFE_CAST(applied_amount AS NUMERIC) AS applied_amount,
+  SAFE_CAST(requested_tenor_months AS INT64) AS requested_tenor_months,
+
+  ---------------------------------------------------
+  -- Standardized Text Fields
+  ---------------------------------------------------
+  UPPER(application_status) AS application_status,
+  UPPER(channel) AS channel,
+  UPPER(decision_reason_code) AS decision_reason_code,
+
+  ---------------------------------------------------
+  -- Date Fields
+  ---------------------------------------------------
+  submitted_at,
+  decisioned_at,
+  created_at,
+  updated_at,
+
+  ---------------------------------------------------
+  -- Business Transformations
+  ---------------------------------------------------
+
+  -- Loan Size Segmentation
+  CASE
+    WHEN applied_amount < 50000 THEN 'SMALL'
+    WHEN applied_amount BETWEEN 50000 AND 200000 THEN 'MEDIUM'
+    ELSE 'LARGE'
+  END AS loan_size_category,
+
+  -- Approval Flag
+  CASE
+    WHEN UPPER(application_status) = 'APPROVED' THEN 1
+    ELSE 0
+  END AS is_approved_flag,
+
+  -- Rejection Flag
+  CASE
+    WHEN UPPER(application_status) = 'REJECTED' THEN 1
+    ELSE 0
+  END AS is_rejected_flag,
+
+  -- Decision Turnaround Time (Hours)
+  TIMESTAMP_DIFF(decisioned_at, submitted_at, HOUR)
+    AS decision_time_hours,
+
+  -- SLA Breach Flag (Decision > 48 hours)
+  CASE
+    WHEN TIMESTAMP_DIFF(decisioned_at, submitted_at, HOUR) > 48 THEN 1
+    ELSE 0
+  END AS sla_breach_flag,
+
+  -- Reporting Month
+  FORMAT_TIMESTAMP('%Y-%m', submitted_at) AS application_month,
+
+  ---------------------------------------------------
+  -- Audit Column
+  ---------------------------------------------------
+  CURRENT_TIMESTAMP() AS processed_at
+
+FROM ${ref("loan_applications")}
+
+${when(incremental(), `
+  WHERE updated_at >= (
+    SELECT IFNULL(MAX(updated_at), TIMESTAMP("1900-01-01"))
+    FROM ${self()}
+  )
+`)}
