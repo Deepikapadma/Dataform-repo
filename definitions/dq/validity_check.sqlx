@@ -1,0 +1,11 @@
+js {
+  const { validity } = require("../../includes/dq_functions");
+}
+
+config {
+  type: "assertion",
+  schema: "dq"
+}
+
+-- Check valid values for application_status
+${validity(ref("loan_applications"), "application_status", ["APPROVED", "REJECTED", "PENDING"])}

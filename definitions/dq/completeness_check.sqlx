@@ -1,0 +1,11 @@
+js {
+  const { completeness } = require("../../includes/dq_functions");
+}
+
+config {
+  type: "assertion",
+  schema: "dq"
+}
+
+-- Check for missing customer_id in loan_applications
+${completeness(ref("loan_applications"), "customer_id")}

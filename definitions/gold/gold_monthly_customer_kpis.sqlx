@@ -1,0 +1,69 @@
+config {
+  type: "table",
+  schema: "gold"
+}
+
+-- Compute flags and month inside gold to avoid missing columns
+WITH loan_data AS (
+  SELECT
+    application_id,
+    customer_id,
+    applied_amount,
+    UPPER(application_status) AS application_status,
+    
+    -- Compute flags
+    CASE WHEN UPPER(application_status) = 'APPROVED' THEN 1 ELSE 0 END AS is_approved_flag,
+    CASE WHEN UPPER(application_status) = 'REJECTED' THEN 1 ELSE 0 END AS is_rejected_flag,
+    CASE WHEN TIMESTAMP_DIFF(decisioned_at, submitted_at, HOUR) > 48 THEN 1 ELSE 0 END AS sla_breach_flag,
+    
+    -- Loan size category
+    CASE
+      WHEN applied_amount < 50000 THEN 'SMALL'
+      WHEN applied_amount BETWEEN 50000 AND 200000 THEN 'MEDIUM'
+      ELSE 'LARGE'
+    END AS loan_size_category,
+    
+    submitted_at,
+    FORMAT_TIMESTAMP('%Y-%m', submitted_at) AS application_month
+
+  FROM ${ref("loan_applications")}
+),
+
+customer_data AS (
+  SELECT
+    customer_id,
+    LOWER(email) AS email
+  FROM ${ref("customers")}
+)
+
+SELECT
+  l.application_month,
+  l.customer_id,
+  c.email,
+  
+  -- KPI Aggregations per customer per month
+  COUNT(l.application_id) AS total_applications,
+  SUM(l.is_approved_flag) AS total_approved,
+  SUM(l.is_rejected_flag) AS total_rejected,
+  ROUND(SAFE_DIVIDE(SUM(l.is_approved_flag), COUNT(l.application_id)) * 100, 2) AS approval_rate_percent,
+  SUM(l.applied_amount) AS total_requested_amount,
+  ROUND(AVG(l.applied_amount), 2) AS avg_requested_amount,
+  SUM(l.sla_breach_flag) AS total_sla_breaches,
+  
+  -- Loan size breakdown
+  SUM(CASE WHEN l.loan_size_category = 'SMALL' THEN 1 ELSE 0 END) AS small_loans,
+  SUM(CASE WHEN l.loan_size_category = 'MEDIUM' THEN 1 ELSE 0 END) AS medium_loans,
+  SUM(CASE WHEN l.loan_size_category = 'LARGE' THEN 1 ELSE 0 END) AS large_loans
+
+FROM loan_data l
+LEFT JOIN customer_data c
+  ON l.customer_id = c.customer_id
+
+GROUP BY
+  l.application_month,
+  l.customer_id,
+  c.email
+
+ORDER BY
+  l.application_month,
+  l.customer_id

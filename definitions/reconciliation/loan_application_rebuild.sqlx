@@ -1,0 +1,61 @@
+config {
+  type: "table",
+  schema: "silver_rebuild"
+}
+
+SELECT
+  CAST(application_id AS STRING) AS application_id,
+  CAST(customer_id AS STRING) AS customer_id,
+  CAST(product_id AS STRING) AS product_id,
+
+  SAFE_CAST(applied_amount AS NUMERIC) AS applied_amount,
+  SAFE_CAST(requested_tenor_months AS INT64) AS requested_tenor_months,
+
+  UPPER(application_status) AS application_status,
+  UPPER(channel) AS channel,
+  UPPER(decision_reason_code) AS decision_reason_code,
+
+  submitted_at,
+  decisioned_at,
+  created_at,
+  updated_at,
+
+  --------------------------------------------------
+  -- ✅ Business Transformations
+  --------------------------------------------------
+
+  -- Loan Size Category
+  CASE
+    WHEN applied_amount < 50000 THEN 'SMALL'
+    WHEN applied_amount BETWEEN 50000 AND 200000 THEN 'MEDIUM'
+    ELSE 'LARGE'
+  END AS loan_size_category,
+
+  -- Approval Flag
+  CASE
+    WHEN UPPER(application_status) = 'APPROVED' THEN 1
+    ELSE 0
+  END AS is_approved_flag,
+
+  -- Rejection Flag
+  CASE
+    WHEN UPPER(application_status) = 'REJECTED' THEN 1
+    ELSE 0
+  END AS is_rejected_flag,
+
+  -- Decision Turnaround Time (hours)
+  TIMESTAMP_DIFF(decisioned_at, submitted_at, HOUR)
+    AS decision_time_hours,
+
+  -- SLA Breach (if decision took more than 48 hours)
+  CASE
+    WHEN TIMESTAMP_DIFF(decisioned_at, submitted_at, HOUR) > 48 THEN 1
+    ELSE 0
+  END AS sla_breach_flag,
+
+  -- Application Month for Reporting
+  FORMAT_TIMESTAMP('%Y-%m', submitted_at) AS application_month,
+
+  CURRENT_TIMESTAMP() AS processed_at
+
+FROM ${ref("loan_applications")}

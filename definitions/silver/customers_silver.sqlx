@@ -1,0 +1,26 @@
+js {
+  const { valid_email } = require("../../includes/dq_functions");
+  const { audit_columns } = require("../../includes/audit");
+}
+
+config {
+  type: "incremental",
+  schema: "silver",
+  uniqueKey: ["customer_id"]
+}
+
+SELECT
+  CAST(customer_id AS STRING) AS customer_id,
+  LOWER(email) AS email,
+  updated_at,
+  CURRENT_TIMESTAMP() AS processed_at
+FROM ${ref("customers")}
+
+${when(incremental(), `
+  WHERE updated_at >= (
+    SELECT IFNULL(MAX(updated_at), TIMESTAMP("1900-01-01"))
+    FROM ${self()}
+  )
+`, `
+  WHERE TRUE
+`)}

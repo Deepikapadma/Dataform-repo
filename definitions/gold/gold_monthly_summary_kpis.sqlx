@@ -1,0 +1,17 @@
+config {
+  type: "table",
+  schema: "gold"
+}
+
+SELECT
+  FORMAT_TIMESTAMP('%Y-%m', submitted_at) AS application_month,
+  COUNT(application_id) AS total_applications,
+  SUM(CASE WHEN UPPER(application_status) = 'APPROVED' THEN 1 ELSE 0 END) AS total_approved,
+  SUM(CASE WHEN UPPER(application_status) = 'REJECTED' THEN 1 ELSE 0 END) AS total_rejected,
+  ROUND(SAFE_DIVIDE(SUM(CASE WHEN UPPER(application_status) = 'APPROVED' THEN 1 ELSE 0 END), COUNT(application_id)) * 100, 2) AS approval_rate_percent,
+  SUM(applied_amount) AS total_requested_amount,
+  ROUND(AVG(applied_amount), 2) AS avg_requested_amount,
+  SUM(CASE WHEN TIMESTAMP_DIFF(decisioned_at, submitted_at, HOUR) > 48 THEN 1 ELSE 0 END) AS total_sla_breaches
+FROM ${ref("loan_applications")}  -- use raw table
+GROUP BY application_month
+ORDER BY application_month

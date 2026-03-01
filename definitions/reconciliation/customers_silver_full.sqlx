@@ -1,0 +1,11 @@
+config {
+  type: "table",
+  schema: "silver_rebuild"
+}
+
+SELECT
+  CAST(customer_id AS STRING) AS customer_id,
+  LOWER(email) AS email,
+  updated_at,
+  CURRENT_TIMESTAMP() AS processed_at
+FROM ${ref("customers")}

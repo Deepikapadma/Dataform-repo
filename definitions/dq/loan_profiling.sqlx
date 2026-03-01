@@ -1,0 +1,13 @@
+config {
+  type: "view",
+  schema: "dq"
+}
+
+SELECT
+  COUNT(*) AS total_rows,
+  COUNT(DISTINCT customer_id) AS unique_customers,
+  AVG(applied_amount) AS avg_applied_amount,
+  MIN(submitted_at) AS first_application,
+  MAX(submitted_at) AS last_application,
+  SUM(CASE WHEN customer_id IS NULL THEN 1 ELSE 0 END) AS null_customer_count
+FROM ${ref("loan_application_silver")}

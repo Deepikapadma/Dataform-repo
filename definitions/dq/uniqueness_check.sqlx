@@ -1,0 +1,11 @@
+js {
+  const { uniqueness } = require("../../includes/dq_functions");
+}
+
+config {
+  type: "assertion",
+  schema: "dq"
+}
+
+-- Check uniqueness of application_id in loan_applications
+${uniqueness(ref("loan_applications"), "application_id")}
